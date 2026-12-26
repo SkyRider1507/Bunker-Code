@@ -9,12 +9,30 @@ export type Permissions = {
   rename: boolean
 }
 
+export type UserRole = 'admin' | 'editor' | 'viewer'
+
 export type User = {
   id: number
   username: string
   scope: string
+  role: UserRole
   theme: ThemePreference
   perm: Permissions
+}
+
+export type Usage = {
+  files: number
+  folders: number
+  bytes: number
+}
+
+export type ApiToken = {
+  id: number
+  name: string
+  prefix: string
+  createdAt: string
+  lastUsedAt: string | null
+  token?: string
 }
 
 export type FileItem = {

@@ -40,6 +40,41 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return undefined as T
 }
 
+export function uploadFiles(
+  path: string,
+  files: File[],
+  onProgress: (loaded: number, total: number) => void,
+): Promise<{ items: unknown[] }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', resourceUrl(path))
+    xhr.withCredentials = true
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded, event.total)
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText) as { items: unknown[] })
+        } catch {
+          resolve({ items: [] })
+        }
+        return
+      }
+      try {
+        const body = JSON.parse(xhr.responseText) as { detail?: string }
+        reject(new ApiError(xhr.status, body.detail || 'Upload failed'))
+      } catch {
+        reject(new ApiError(xhr.status, 'Upload failed'))
+      }
+    }
+    xhr.onerror = () => reject(new ApiError(0, 'Upload failed'))
+    const form = new FormData()
+    files.forEach((file) => form.append('files', file))
+    xhr.send(form)
+  })
+}
+
 export function encodePath(path: string): string {
   return path
     .split('/')
