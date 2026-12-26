@@ -6,7 +6,7 @@
     },
     "exported_at": "2026-12-26T23:20:00+00:00",
     "name": "Bunker",
-    "author": "noreply@example.com",
+    "author": "rorellodevelopment@gmail.com",
     "description": "Bunker is a Material Design file manager with a Python backend. It clones the public GitHub repository and serves the Pterodactyl server folder.",
     "features": null,
     "docker_images": {
