@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Alert, Box, Button, CircularProgress, Paper, Stack, Typography } from '@mui/material'
+import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import DownloadIcon from '@mui/icons-material/Download'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, parentPath, previewUrl, rawUrl, resourceUrl } from '../api'
 import type { FileItem } from '../types'
@@ -39,10 +41,13 @@ export default function PreviewPage() {
           <Typography color="text.secondary">{path}</Typography>
         </Box>
         <Stack direction="row" spacing={1}>
-          <Button onClick={() => navigate(parentPath(path) === '/' ? '/' : `/files${parentPath(path)}`)}>
-            Back
+          <Button
+            startIcon={<ArrowBackIcon />}
+            onClick={() => navigate(parentPath(path) === '/' ? '/' : `/files${parentPath(path)}`)}
+          >
+            Back to files
           </Button>
-          <Button variant="contained" href={rawUrl(path)}>
+          <Button variant="contained" startIcon={<DownloadIcon />} href={rawUrl(path)}>
             Download
           </Button>
         </Stack>

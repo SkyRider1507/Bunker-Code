@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Alert, Box, Button, CircularProgress, Snackbar, Stack, TextField, Typography } from '@mui/material'
+import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import SaveIcon from '@mui/icons-material/Save'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, parentPath, resourceUrl } from '../api'
 import type { FileItem } from '../types'
@@ -52,17 +54,20 @@ export default function EditorPage() {
     <Stack spacing={2}>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ justifyContent: 'space-between' }}>
         <Box>
-          <Typography variant="h5">{file?.name ?? 'Editor'}</Typography>
+          <Button
+            startIcon={<ArrowBackIcon />}
+            onClick={() => navigate(parentPath(path) === '/' ? '/' : `/files${parentPath(path)}`)}
+          >
+            Back to files
+          </Button>
+          <Typography variant="h5" sx={{ mt: 1 }}>
+            {file?.name ?? 'Editor'}
+          </Typography>
           <Typography color="text.secondary">{path}</Typography>
         </Box>
-        <Stack direction="row" spacing={1}>
-          <Button onClick={() => navigate(parentPath(path) === '/' ? '/' : `/files${parentPath(path)}`)}>
-            Back
-          </Button>
-          <Button variant="contained" onClick={save} disabled={saving || !file?.editable}>
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
-        </Stack>
+        <Button variant="contained" startIcon={<SaveIcon />} onClick={save} disabled={saving || !file?.editable}>
+          {saving ? 'Saving…' : 'Save'}
+        </Button>
       </Stack>
       {error && <Alert severity="error">{error}</Alert>}
       {!file?.editable && !error && (
