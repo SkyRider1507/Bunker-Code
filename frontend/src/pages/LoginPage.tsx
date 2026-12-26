@@ -51,9 +51,9 @@ export default function LoginPage() {
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <FolderOpenIcon color="primary" fontSize="large" />
               <Box>
-                <Typography variant="h5">Material File Browser</Typography>
+                <Typography variant="h5">Bunker</Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Sign in to manage files on this server.
+                  Sign in to manage files in this bunker.
                 </Typography>
               </Box>
             </Stack>

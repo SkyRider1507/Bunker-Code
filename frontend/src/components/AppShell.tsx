@@ -44,7 +44,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <Toolbar>
         <Typography variant="h6" noWrap>
-          File Browser
+          Bunker
         </Typography>
       </Toolbar>
       <Divider />
@@ -96,7 +96,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </IconButton>
           )}
           <Typography variant="h6" sx={{ flexGrow: 1 }}>
-            Material File Browser
+            Bunker
           </Typography>
           <Typography variant="body2">{user?.username}</Typography>
         </Toolbar>
