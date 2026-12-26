@@ -1,8 +1,8 @@
-# Material File Browser
+# Bunker
 
-A self-hosted File Browser replacement with a Material Design frontend and a Python backend. It lets you browse, upload, edit, preview, share, and manage files in a chosen directory.
+Bunker is a self-hosted file manager with a Material Design frontend and a Python backend. It lets you browse, upload, edit, preview, share, and manage files in a chosen directory.
 
-File Browser itself is archived. This project is a new implementation.
+It is a new implementation of the archived File Browser project.
 
 ## Features
 
@@ -42,7 +42,7 @@ npm run build
 
 The public repository is [SkyRider1507/Bunker-Code](https://github.com/SkyRider1507/Bunker-Code). The Pterodactyl egg defaults **Git Repo Address** to that URL, so a new server clones it during install. Change the variable if you fork the repository.
 
-1. Import `pterodactyl/egg-material-filebrowser.json` into the Pterodactyl panel.
+1. Import `pterodactyl/egg-bunker.json` into the Pterodactyl panel.
 2. Create a server from that egg. Leave **Git Repo Address** as `https://github.com/SkyRider1507/Bunker-Code`, or point it at a fork.
 
 The egg clones the repository into `/home/container/.app`, stores the database in `/home/container/.data`, and serves the rest of the server folder as the file root. Those hidden folders stay out of the file manager.
@@ -55,7 +55,7 @@ The egg clones the repository into `/home/container/.app`, stores the database i
    - **Git Repo Address**: `https://github.com/SkyRider1507/Bunker-Code` (already the egg default)
    - **Git Branch**: optional branch name
    - **Admin Password**: optional first-boot password
-4. Start the server. The console prints the login details and `Material File Browser listening`.
+4. Start the server. The console prints the login details and `Bunker listening`.
 5. Open the allocation address in a browser and sign in.
 
 The runtime image is the official Python yolk `ghcr.io/pterodactyl/yolks:python_3.11`. The install script uses `python:3.11-slim-bookworm` so it can clone the repository and install Python packages into the server folder.

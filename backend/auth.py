@@ -99,9 +99,9 @@ def bootstrap_admin(db: Database, settings: Settings) -> str | None:
     return password
 
 
-def require_user(request: Request, mfb_session: str | None = Cookie(default=None)) -> User:
+def require_user(request: Request, bunker_session: str | None = Cookie(default=None)) -> User:
     db: Database = request.app.state.db
-    user = user_from_session(db, mfb_session)
+    user = user_from_session(db, bunker_session)
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required")
     return user

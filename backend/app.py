@@ -56,7 +56,7 @@ from backend.schemas import (
     ZipBody,
 )
 
-SHARE_COOKIE_PREFIX = "mfb_share_"
+SHARE_COOKIE_PREFIX = "bunker_share_"
 
 
 def _parse_expiry(value: str | None) -> str | None:
@@ -135,19 +135,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         if generated:
             print("", flush=True)
-            print("Material File Browser first boot", flush=True)
+            print("Bunker first boot", flush=True)
             print("Username: admin", flush=True)
             print(f"Password: {generated}", flush=True)
             print("Save this password. It is shown only once.", flush=True)
             print("", flush=True)
         print(
-            f"Material File Browser listening on http://{settings.host}:{settings.port}",
+            f"Bunker listening on http://{settings.host}:{settings.port}",
             flush=True,
         )
         yield
         db.close()
 
-    app = FastAPI(title="Material File Browser", lifespan=lifespan)
+    app = FastAPI(title="Bunker", lifespan=lifespan)
     app.state.settings = settings
     app.state.db = db
 
@@ -161,7 +161,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/health")
     def health():
-        return {"ok": True, "name": "Material File Browser"}
+        return {"ok": True, "name": "Bunker"}
 
     @app.post("/api/login")
     def login(body: LoginBody, response: Response):
