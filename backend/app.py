@@ -16,6 +16,7 @@ from backend.auth import (
     authenticate,
     bootstrap_admin,
     clear_session_cookie,
+    hash_api_token,
     create_session,
     delete_session,
     delete_user_sessions,
@@ -29,6 +30,7 @@ from backend.db import Database, utcnow
 from backend.fs import (
     copy_path,
     delete_path,
+    file_checksum,
     file_type,
     item_dict,
     list_dir,
@@ -36,6 +38,7 @@ from backend.fs import (
     read_text_if_allowed,
     resolve_in_scope,
     safe_filename,
+    scope_usage,
     search_files,
     user_scope_root,
 )
@@ -43,6 +46,7 @@ from backend.models import Share, User
 from backend.passwords import hash_password, verify_password
 from backend.preview import make_thumbnail
 from backend.schemas import (
+    BulkDeleteBody,
     CreateDirBody,
     LoginBody,
     PasswordBody,
@@ -51,10 +55,30 @@ from backend.schemas import (
     ShareCreateBody,
     ShareUnlockBody,
     ThemeBody,
+    TokenCreateBody,
     UserCreateBody,
     UserUpdateBody,
     ZipBody,
 )
+
+ROLE_PERMS = {
+    "admin": {"admin": True, "create": True, "delete": True, "modify": True, "download": True, "rename": True},
+    "editor": {"admin": False, "create": True, "delete": True, "modify": True, "download": True, "rename": True},
+    "viewer": {"admin": False, "create": False, "delete": False, "modify": False, "download": True, "rename": False},
+}
+
+
+def _folder_value(scope: str | None, folder: str | None) -> str:
+    raw = folder if folder is not None else (scope or "")
+    return raw.strip().strip("/")
+
+
+def _role_from_flags(admin: bool, create: bool, modify: bool, delete: bool) -> str:
+    if admin:
+        return "admin"
+    if not create and not modify and not delete:
+        return "viewer"
+    return "editor"
 
 SHARE_COOKIE_PREFIX = "bunker_share_"
 
@@ -322,6 +346,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         delete_path(target)
         return {"ok": True}
 
+    @app.get("/api/usage")
+    def usage(user: User = Depends(require_user)):
+        return scope_usage(user_scope_root(settings, user))
+
+    @app.get("/api/checksum/{path:path}")
+    def checksum(path: str, user: User = Depends(require_user)):
+        if not user.perm_download:
+            raise HTTPException(status_code=403, detail="Download permission required")
+        target, rel = resolve_in_scope(settings, user, path, must_exist=True)
+        if target.is_dir():
+            raise HTTPException(status_code=400, detail="Checksums are only available for files")
+        return {"path": f"/{rel}" if rel else "/", "algorithm": "sha256", "checksum": file_checksum(target)}
+
+    @app.post("/api/bulk-delete")
+    def bulk_delete(body: BulkDeleteBody, user: User = Depends(require_user)):
+        if not user.perm_delete:
+            raise HTTPException(status_code=403, detail="Delete permission required")
+        deleted = []
+        for raw in body.paths:
+            target, rel = resolve_in_scope(settings, user, raw, must_exist=True)
+            if target == user_scope_root(settings, user):
+                raise HTTPException(status_code=400, detail="Cannot delete the root folder")
+            delete_path(target)
+            deleted.append(f"/{rel}" if rel else "/")
+        return {"ok": True, "deleted": deleted}
+
     @app.get("/api/search")
     def search(q: str = "", user: User = Depends(require_user)):
         scope_root = user_scope_root(settings, user)
@@ -382,24 +432,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         username = body.username.strip()
         if db.fetchone("SELECT id FROM users WHERE username = ?", (username,)):
             raise HTTPException(status_code=409, detail="Username already exists")
-        scope = body.scope.strip().strip("/")
+        scope = _folder_value(body.scope, body.folder)
+        role = body.role or _role_from_flags(body.admin, body.create, body.modify, body.delete)
+        perms = ROLE_PERMS[role] if body.role else {
+            "admin": body.admin,
+            "create": body.create,
+            "delete": body.delete,
+            "modify": body.modify,
+            "download": body.download,
+            "rename": body.rename,
+        }
         db.execute(
             """
             INSERT INTO users (
                 username, password_hash, scope, perm_admin, perm_create, perm_delete,
-                perm_modify, perm_download, perm_rename, theme, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'system', ?)
+                perm_modify, perm_download, perm_rename, theme, role, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'system', ?, ?)
             """,
             (
                 username,
                 hash_password(body.password),
                 scope,
-                int(body.admin),
-                int(body.create),
-                int(body.delete),
-                int(body.modify),
-                int(body.download),
-                int(body.rename),
+                int(perms["admin"]),
+                int(perms["create"]),
+                int(perms["delete"]),
+                int(perms["modify"]),
+                int(perms["download"]),
+                int(perms["rename"]),
+                role,
                 utcnow(),
             ),
         )
@@ -424,7 +484,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=403, detail="Forbidden")
         if not actor.perm_admin and any(
             value is not None
-            for value in (body.scope, body.admin, body.create, body.delete, body.modify, body.download, body.rename)
+            for value in (
+                body.scope,
+                body.folder,
+                body.role,
+                body.admin,
+                body.create,
+                body.delete,
+                body.modify,
+                body.download,
+                body.rename,
+            )
         ):
             raise HTTPException(status_code=403, detail="Admin permission required")
 
@@ -434,8 +504,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             fields.append("password_hash = ?")
             values.append(hash_password(body.password))
         if actor.perm_admin:
+            folder = body.folder if body.folder is not None else body.scope
             mapping = {
-                "scope": body.scope.strip().strip("/") if body.scope is not None else None,
+                "scope": folder.strip().strip("/") if folder is not None else None,
+                "role": body.role,
                 "perm_admin": None if body.admin is None else int(body.admin),
                 "perm_create": None if body.create is None else int(body.create),
                 "perm_delete": None if body.delete is None else int(body.delete),
@@ -443,6 +515,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "perm_download": None if body.download is None else int(body.download),
                 "perm_rename": None if body.rename is None else int(body.rename),
             }
+            if body.role:
+                perms = ROLE_PERMS[body.role]
+                mapping.update(
+                    {
+                        "perm_admin": int(perms["admin"]),
+                        "perm_create": int(perms["create"]),
+                        "perm_delete": int(perms["delete"]),
+                        "perm_modify": int(perms["modify"]),
+                        "perm_download": int(perms["download"]),
+                        "perm_rename": int(perms["rename"]),
+                    }
+                )
             for column, value in mapping.items():
                 if value is not None:
                     fields.append(f"{column} = ?")
@@ -467,6 +551,52 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not target:
             raise HTTPException(status_code=404, detail="User not found")
         db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        return {"ok": True}
+
+    @app.get("/api/tokens")
+    def list_tokens(user: User = Depends(require_user)):
+        rows = db.fetchall(
+            "SELECT id, name, prefix, created_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC",
+            (user.id,),
+        )
+        return {
+            "items": [
+                {
+                    "id": row["id"],
+                    "name": row["name"],
+                    "prefix": row["prefix"],
+                    "createdAt": row["created_at"],
+                    "lastUsedAt": row["last_used_at"],
+                }
+                for row in rows
+            ]
+        }
+
+    @app.post("/api/tokens")
+    def create_token(body: TokenCreateBody, user: User = Depends(require_user)):
+        token = f"bunker_{secrets.token_urlsafe(32)}"
+        db.execute(
+            """
+            INSERT INTO api_tokens (user_id, name, token_hash, prefix, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (user.id, body.name.strip(), hash_api_token(token), token[:12], utcnow()),
+        )
+        row = db.fetchone("SELECT id FROM api_tokens WHERE token_hash = ?", (hash_api_token(token),))
+        return {
+            "id": row["id"],
+            "name": body.name.strip(),
+            "prefix": token[:12],
+            "token": token,
+            "createdAt": utcnow(),
+        }
+
+    @app.delete("/api/tokens/{token_id}")
+    def delete_token(token_id: int, user: User = Depends(require_user)):
+        row = db.fetchone("SELECT id FROM api_tokens WHERE id = ? AND user_id = ?", (token_id, user.id))
+        if not row:
+            raise HTTPException(status_code=404, detail="Token not found")
+        db.execute("DELETE FROM api_tokens WHERE id = ?", (token_id,))
         return {"ok": True}
 
     @app.get("/api/shares")
@@ -496,6 +626,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         payload = Share.from_row(row).public_dict()
         payload["url"] = f"/share/{share_hash}"
         payload["isDir"] = target.is_dir()
+        return payload
+
+    @app.get("/api/shares/{share_hash}")
+    def get_share(share_hash: str, user: User = Depends(require_user)):
+        share = _get_share(db, share_hash)
+        if share.user_id != user.id and not user.perm_admin:
+            raise HTTPException(status_code=403, detail="Forbidden")
+        payload = share.public_dict()
+        payload["url"] = f"/share/{share.hash}"
         return payload
 
     @app.delete("/api/shares/{share_hash}")

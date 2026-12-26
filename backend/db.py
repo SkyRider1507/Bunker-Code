@@ -39,6 +39,7 @@ class Database:
                     perm_download INTEGER NOT NULL DEFAULT 1,
                     perm_rename INTEGER NOT NULL DEFAULT 1,
                     theme TEXT NOT NULL DEFAULT 'system',
+                    role TEXT NOT NULL DEFAULT 'editor',
                     created_at TEXT NOT NULL
                 );
 
@@ -60,10 +61,32 @@ class Database:
                     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
                 );
 
+                CREATE TABLE IF NOT EXISTS api_tokens (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    name TEXT NOT NULL,
+                    token_hash TEXT NOT NULL UNIQUE,
+                    prefix TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    last_used_at TEXT,
+                    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
                 CREATE INDEX IF NOT EXISTS idx_shares_user ON shares(user_id);
+                CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id);
                 """
             )
+            columns = {row[1] for row in self._conn.execute("PRAGMA table_info(users)")}
+            if "role" not in columns:
+                self._conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'editor'")
+                self._conn.execute("UPDATE users SET role = 'admin' WHERE perm_admin = 1")
+                self._conn.execute(
+                    """
+                    UPDATE users SET role = 'viewer'
+                    WHERE perm_admin = 0 AND perm_create = 0 AND perm_modify = 0 AND perm_delete = 0
+                    """
+                )
             self._conn.commit()
 
     @contextmanager

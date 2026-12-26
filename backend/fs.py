@@ -235,6 +235,38 @@ def delete_path(path: Path) -> None:
         path.unlink()
 
 
+def scope_usage(scope_root: Path) -> dict:
+    files = 0
+    folders = 0
+    size = 0
+    for dirpath, dirnames, filenames in os.walk(scope_root):
+        dirnames[:] = [name for name in dirnames if not is_hidden_name(name)]
+        folders += len(dirnames)
+        for name in filenames:
+            if is_hidden_name(name):
+                continue
+            full = Path(dirpath) / name
+            try:
+                size += full.stat().st_size
+            except OSError:
+                continue
+            files += 1
+    return {"files": files, "folders": folders, "bytes": size}
+
+
+def file_checksum(path: Path) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while True:
+            chunk = handle.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def search_files(scope_root: Path, query: str, limit: int) -> list[dict]:
     needle = query.strip().lower()
     if not needle:

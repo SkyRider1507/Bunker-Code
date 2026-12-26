@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -91,17 +92,35 @@ def bootstrap_admin(db: Database, settings: Settings) -> str | None:
         """
         INSERT INTO users (
             username, password_hash, scope, perm_admin, perm_create, perm_delete,
-            perm_modify, perm_download, perm_rename, theme, created_at
-        ) VALUES (?, ?, '', 1, 1, 1, 1, 1, 1, 'system', ?)
+            perm_modify, perm_download, perm_rename, theme, role, created_at
+        ) VALUES (?, ?, '', 1, 1, 1, 1, 1, 1, 'system', 'admin', ?)
         """,
         ("admin", hash_password(password), utcnow()),
     )
     return password
 
 
+def hash_api_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def user_from_api_token(db: Database, token: str | None) -> User | None:
+    if not token:
+        return None
+    row = db.fetchone("SELECT * FROM api_tokens WHERE token_hash = ?", (hash_api_token(token),))
+    if not row:
+        return None
+    db.execute("UPDATE api_tokens SET last_used_at = ? WHERE id = ?", (utcnow(), row["id"]))
+    return get_user_by_id(db, row["user_id"])
+
+
 def require_user(request: Request, bunker_session: str | None = Cookie(default=None)) -> User:
     db: Database = request.app.state.db
     user = user_from_session(db, bunker_session)
+    if not user:
+        header = request.headers.get("authorization", "")
+        if header.lower().startswith("bearer "):
+            user = user_from_api_token(db, header[7:].strip())
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required")
     return user
