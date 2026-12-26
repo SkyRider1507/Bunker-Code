@@ -10,7 +10,7 @@ HIDDEN_NAMES = frozenset({".app", ".data", ".git", ".local", "__pycache__"})
 TEXT_EDIT_LIMIT = 10 * 1024 * 1024
 SEARCH_LIMIT = 200
 THUMB_SIZE = 256
-SESSION_COOKIE = "mfb_session"
+SESSION_COOKIE = "bunker_session"
 
 
 @dataclass
@@ -26,7 +26,7 @@ class Settings:
 
     @property
     def db_path(self) -> Path:
-        return self.data_dir / "filebrowser.db"
+        return self.data_dir / "bunker.db"
 
     @property
     def thumbs_dir(self) -> Path:
@@ -48,7 +48,7 @@ def _default_data() -> Path:
 
 
 def load_settings(argv: list[str] | None = None) -> Settings:
-    parser = argparse.ArgumentParser(description="Material File Browser")
+    parser = argparse.ArgumentParser(description="Bunker")
     parser.add_argument("--root", default=None, help="Directory to serve")
     parser.add_argument("--data", default=None, help="Database and cache directory")
     parser.add_argument("--host", default=os.environ.get("HOST", "0.0.0.0"))

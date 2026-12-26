@@ -1,5 +1,5 @@
 #!/bin/bash
-# Material File Browser install script
+# Bunker install script
 # Server files: /mnt/server
 
 set -euo pipefail
@@ -53,4 +53,4 @@ fi
 echo "Installing Python dependencies into the server folder"
 python -m pip install -U --target /mnt/server/.local/packages -r "${APP_DIR}/requirements.txt"
 
-echo "Material File Browser install complete"
+echo "Bunker install complete"
