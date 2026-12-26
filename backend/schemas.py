@@ -34,6 +34,8 @@ class UserCreateBody(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=8, max_length=256)
     scope: str = ""
+    folder: str | None = None
+    role: str | None = Field(default=None, pattern="^(admin|editor|viewer)$")
     admin: bool = False
     create: bool = True
     delete: bool = True
@@ -45,6 +47,8 @@ class UserCreateBody(BaseModel):
 class UserUpdateBody(BaseModel):
     password: str | None = Field(default=None, min_length=8, max_length=256)
     scope: str | None = None
+    folder: str | None = None
+    role: str | None = Field(default=None, pattern="^(admin|editor|viewer)$")
     admin: bool | None = None
     create: bool | None = None
     delete: bool | None = None
@@ -66,3 +70,11 @@ class ShareUnlockBody(BaseModel):
 
 class ZipBody(BaseModel):
     paths: list[str] = Field(min_length=1, max_length=200)
+
+
+class BulkDeleteBody(BaseModel):
+    paths: list[str] = Field(min_length=1, max_length=200)
+
+
+class TokenCreateBody(BaseModel):
+    name: str = Field(min_length=1, max_length=64)

@@ -17,6 +17,7 @@ class User:
     perm_download: bool
     perm_rename: bool
     theme: str
+    role: str
     created_at: str
 
     @classmethod
@@ -33,6 +34,7 @@ class User:
             perm_download=bool(row["perm_download"]),
             perm_rename=bool(row["perm_rename"]),
             theme=row["theme"] or "system",
+            role=row["role"] if "role" in row.keys() and row["role"] else ("admin" if row["perm_admin"] else "editor"),
             created_at=row["created_at"],
         )
 
@@ -41,6 +43,7 @@ class User:
             "id": self.id,
             "username": self.username,
             "scope": self.scope,
+            "role": self.role,
             "theme": self.theme,
             "perm": {
                 "admin": self.perm_admin,

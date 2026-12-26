@@ -13,8 +13,11 @@ It is a new implementation of the archived File Browser project.
 - Text editor for files under 10 MB
 - Image, audio, video, PDF, and text previews
 - Image thumbnails
-- Multi-user accounts with folder scopes and permissions
+- Simple user roles: administrator, can edit files, or can only view
+- Optional limit to one folder, with all files as the default
 - Public share links with optional password and expiry
+- Upload progress, select all, and file-type icons
+- Full HTTP API with session cookies or API tokens
 - Light, dark, and system themes
 
 Command execution and hooks are intentionally omitted.
@@ -79,6 +82,10 @@ The runtime image is the official Python yolk `ghcr.io/pterodactyl/yolks:python_
 | `ADMIN_PASSWORD` | generated | First-boot admin password |
 | `SESSION_HOURS` | `12` | Session lifetime |
 | `MAX_UPLOAD_BYTES` | `536870912` | Per-file upload limit |
+
+## API
+
+Interactive docs are at `/docs`. The OpenAPI schema is at `/openapi.json`. Signed-in browser requests use the session cookie. Scripts can send `Authorization: Bearer` with a token created in Settings.
 
 ## Tests
 
