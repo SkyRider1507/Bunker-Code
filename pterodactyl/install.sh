@@ -1,11 +1,11 @@
-#!/bin/bash
+#!/bin/sh
 # Bunker install script
 # Server files: /mnt/server
+# The default runtime image is Alpine, so packages must be installed on Alpine too.
 
-set -euo pipefail
+set -eu
 
-apt-get update
-apt-get install -y git
+apk add --no-cache git
 
 if [ -z "${GIT_ADDRESS:-}" ]; then
     echo "GIT_ADDRESS is required. Set it to the public GitHub repository URL."
@@ -13,9 +13,10 @@ if [ -z "${GIT_ADDRESS:-}" ]; then
 fi
 
 GIT_URL="${GIT_ADDRESS}"
-if [[ "${GIT_URL}" != *.git ]]; then
-    GIT_URL="${GIT_URL}.git"
-fi
+case "${GIT_URL}" in
+    *.git) ;;
+    *) GIT_URL="${GIT_URL}.git" ;;
+esac
 
 mkdir -p /mnt/server/.data /mnt/server/.local/packages
 APP_DIR="/mnt/server/.app"

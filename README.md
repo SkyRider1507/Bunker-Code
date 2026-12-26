@@ -64,9 +64,9 @@ The startup command must be a single program the Python yolk can execute. Do not
 /usr/local/bin/python /home/container/.app/run.py --root /home/container --data /home/container/.data --host 0.0.0.0 --port {{SERVER_PORT}}
 ```
 
-If a server was created from an older copy of the egg, open the server's **Startup** tab and replace the startup command with the line above, then start it again. Reinstall the server if `/home/container/.app/run.py` is missing.
+If a server was created from an older copy of the egg, reimport the egg, replace the startup command with the line above, and reinstall the server. A restart alone keeps the old application files.
 
-The runtime image is the official Python yolk `ghcr.io/pterodactyl/yolks:python_3.11`. The install script uses `python:3.11-slim-bookworm` so it can clone the repository and install Python packages into the server folder.
+The runtime image is the official Python yolk `ghcr.io/pterodactyl/yolks:python_3.11`, which is Alpine. The install script uses `python:3.11-alpine` so compiled packages match that runtime. If the installed packages cannot be imported, startup reinstalls them with the container's own Python.
 
 ## Configuration
 
