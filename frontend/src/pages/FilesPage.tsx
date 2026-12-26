@@ -5,12 +5,14 @@ import {
   Breadcrumbs,
   Button,
   Checkbox,
+  Chip,
   CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   IconButton,
+  LinearProgress,
   Link,
   Menu,
   MenuItem,
@@ -25,24 +27,37 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
-  Tooltip,
   Typography,
 } from '@mui/material'
 import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
 import DeleteIcon from '@mui/icons-material/Delete'
 import DownloadIcon from '@mui/icons-material/Download'
+import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline'
+import FolderOpenIcon from '@mui/icons-material/FolderOpen'
 import GridViewIcon from '@mui/icons-material/GridView'
 import LinkIcon from '@mui/icons-material/Link'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import SearchIcon from '@mui/icons-material/Search'
+import SelectAllIcon from '@mui/icons-material/SelectAll'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
 import ViewListIcon from '@mui/icons-material/ViewList'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { api, formatBytes, formatDate, joinPath, parentPath, previewUrl, rawUrl, resourceUrl } from '../api'
+import {
+  api,
+  formatBytes,
+  formatDate,
+  joinPath,
+  parentPath,
+  previewUrl,
+  rawUrl,
+  resourceUrl,
+  uploadFiles,
+} from '../api'
 import { useAuth } from '../auth'
 import FileIcon from '../components/FileIcon'
-import type { FileItem } from '../types'
+import PageHeader from '../components/PageHeader'
+import type { FileItem, Usage } from '../types'
 
 function currentFolder(pathname: string): string {
   if (pathname === '/' || pathname === '/files') return '/'
@@ -56,6 +71,7 @@ export default function FilesPage() {
   const navigate = useNavigate()
   const folder = currentFolder(location.pathname)
   const [listing, setListing] = useState<FileItem | null>(null)
+  const [usage, setUsage] = useState<Usage | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [view, setView] = useState<'list' | 'grid'>('list')
@@ -74,9 +90,12 @@ export default function FilesPage() {
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null)
   const [menuItem, setMenuItem] = useState<FileItem | null>(null)
   const [dragOver, setDragOver] = useState(false)
+  const [upload, setUpload] = useState<{ loaded: number; total: number; count: number } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const items = searchItems ?? listing?.items ?? []
+  const allSelected = items.length > 0 && items.every((item) => selected.includes(item.path))
+  const someSelected = selected.length > 0 && !allSelected
   const crumbs = useMemo(() => {
     const parts = folder.split('/').filter(Boolean)
     return [{ label: 'Home', path: '/' }, ...parts.map((part, index) => ({
@@ -94,6 +113,8 @@ export default function FilesPage() {
       const data = await api<FileItem>(resourceUrl(folder))
       setListing(data)
       setSelected([])
+      const nextUsage = await api<Usage>('/api/usage')
+      setUsage(nextUsage)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load folder')
       setListing(null)
@@ -118,16 +139,23 @@ export default function FilesPage() {
     navigate(`/preview${item.path}`)
   }
 
-  const uploadFiles = async (files: FileList | File[]) => {
+  const toggleAll = () => {
+    setSelected(allSelected ? [] : items.map((item) => item.path))
+  }
+
+  const startUpload = async (files: FileList | File[]) => {
     if (!user?.perm.create) return
-    const form = new FormData()
-    Array.from(files).forEach((file) => form.append('files', file))
+    const list = Array.from(files)
+    if (!list.length) return
+    setUpload({ loaded: 0, total: list.reduce((sum, file) => sum + file.size, 0), count: list.length })
     try {
-      await api(resourceUrl(folder), { method: 'POST', body: form })
-      setToast('Upload complete')
+      await uploadFiles(folder, list, (loaded, total) => setUpload({ loaded, total, count: list.length }))
+      setToast(list.length === 1 ? 'Upload complete' : `${list.length} files uploaded`)
       await load()
     } catch (err) {
       setToast(err instanceof Error ? err.message : 'Upload failed')
+    } finally {
+      setUpload(null)
     }
   }
 
@@ -164,11 +192,10 @@ export default function FilesPage() {
 
   const removeSelected = async () => {
     const paths = selected.length ? selected : menuItem ? [menuItem.path] : []
+    if (!paths.length) return
     try {
-      for (const path of paths) {
-        await api(resourceUrl(path), { method: 'DELETE' })
-      }
-      setToast('Deleted')
+      await api('/api/bulk-delete', { method: 'POST', body: JSON.stringify({ paths }) })
+      setToast(paths.length === 1 ? 'Deleted' : `${paths.length} items deleted`)
       await load()
     } catch (err) {
       setToast(err instanceof Error ? err.message : 'Delete failed')
@@ -231,6 +258,7 @@ export default function FilesPage() {
     try {
       const data = await api<{ items: FileItem[] }>(`/api/search?q=${encodeURIComponent(query.trim())}`)
       setSearchItems(data.items)
+      setSelected([])
     } catch (err) {
       setToast(err instanceof Error ? err.message : 'Search failed')
     } finally {
@@ -242,29 +270,38 @@ export default function FilesPage() {
     event.preventDefault()
     setDragOver(false)
     if (event.dataTransfer.files.length) {
-      await uploadFiles(event.dataTransfer.files)
+      await startUpload(event.dataTransfer.files)
     }
   }
 
+  const percent = upload && upload.total > 0 ? Math.round((upload.loaded / upload.total) * 100) : 0
+
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2.5}>
+      <PageHeader
+        icon={<FolderOpenIcon />}
+        title="Files"
+        description={
+          usage
+            ? `${usage.files} files · ${usage.folders} folders · ${formatBytes(usage.bytes)}`
+            : 'Browse, upload, and share the files in this bunker.'
+        }
+      />
+
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1} sx={{ justifyContent: 'space-between' }}>
-        <Box>
-          <Typography variant="h5">Files</Typography>
-          <Breadcrumbs sx={{ mt: 0.5 }}>
-            {crumbs.map((crumb) => (
-              <Link
-                key={crumb.path}
-                component="button"
-                underline="hover"
-                color="inherit"
-                onClick={() => navigate(crumb.path === '/' ? '/' : `/files${crumb.path}`)}
-              >
-                {crumb.label}
-              </Link>
-            ))}
-          </Breadcrumbs>
-        </Box>
+        <Breadcrumbs>
+          {crumbs.map((crumb) => (
+            <Link
+              key={crumb.path}
+              component="button"
+              underline="hover"
+              color="inherit"
+              onClick={() => navigate(crumb.path === '/' ? '/' : `/files${crumb.path}`)}
+            >
+              {crumb.label}
+            </Link>
+          ))}
+        </Breadcrumbs>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
           <TextField
             size="small"
@@ -280,7 +317,7 @@ export default function FilesPage() {
               },
             }}
           />
-          <Button onClick={runSearch} disabled={searching}>
+          <Button startIcon={<SearchIcon />} onClick={runSearch} disabled={searching}>
             Search
           </Button>
           <ToggleButtonGroup
@@ -289,51 +326,73 @@ export default function FilesPage() {
             value={view}
             onChange={(_event, value) => value && setView(value)}
           >
-            <ToggleButton value="list">
+            <ToggleButton value="list" aria-label="List view">
               <ViewListIcon />
             </ToggleButton>
-            <ToggleButton value="grid">
+            <ToggleButton value="grid" aria-label="Grid view">
               <GridViewIcon />
             </ToggleButton>
           </ToggleButtonGroup>
         </Stack>
       </Stack>
 
-      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-        <Button startIcon={<RefreshIcon />} onClick={load}>
-          Refresh
-        </Button>
-        {user?.perm.create && (
-          <>
-            <Button startIcon={<CreateNewFolderIcon />} onClick={() => setFolderOpen(true)}>
-              New folder
-            </Button>
-            <Button variant="contained" startIcon={<UploadFileIcon />} onClick={() => fileInput.current?.click()}>
-              Upload
-            </Button>
-          </>
-        )}
-        {user?.perm.download && (
-          <Button startIcon={<DownloadIcon />} disabled={!selected.length} onClick={downloadSelected}>
-            Download
+      <Paper variant="outlined" sx={{ p: 1.5 }}>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+          <Button startIcon={<RefreshIcon />} onClick={load}>
+            Refresh
           </Button>
-        )}
-        {user?.perm.delete && (
-          <Button color="error" startIcon={<DeleteIcon />} disabled={!selected.length} onClick={removeSelected}>
-            Delete
+          {user?.perm.create && (
+            <>
+              <Button startIcon={<CreateNewFolderIcon />} onClick={() => setFolderOpen(true)}>
+                New folder
+              </Button>
+              <Button variant="contained" startIcon={<UploadFileIcon />} onClick={() => fileInput.current?.click()}>
+                Upload
+              </Button>
+            </>
+          )}
+          <Button startIcon={<SelectAllIcon />} disabled={!items.length} onClick={toggleAll}>
+            {allSelected ? 'Clear selection' : 'Select all'}
           </Button>
-        )}
-        <input
-          ref={fileInput}
-          hidden
-          type="file"
-          multiple
-          onChange={(event: ChangeEvent<HTMLInputElement>) => {
-            if (event.target.files) uploadFiles(event.target.files)
-            event.target.value = ''
-          }}
-        />
-      </Stack>
+          {user?.perm.download && (
+            <Button startIcon={<DownloadIcon />} disabled={!selected.length} onClick={downloadSelected}>
+              Download
+            </Button>
+          )}
+          {user?.perm.delete && (
+            <Button color="error" startIcon={<DeleteIcon />} disabled={!selected.length} onClick={removeSelected}>
+              Delete
+            </Button>
+          )}
+          {selected.length > 0 && <Chip size="small" label={`${selected.length} selected`} />}
+          <input
+            ref={fileInput}
+            hidden
+            type="file"
+            multiple
+            onChange={(event: ChangeEvent<HTMLInputElement>) => {
+              if (event.target.files) startUpload(event.target.files)
+              event.target.value = ''
+            }}
+          />
+        </Stack>
+      </Paper>
+
+      {upload && (
+        <Paper variant="outlined" sx={{ p: 2 }}>
+          <Stack spacing={1}>
+            <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+              <Typography variant="body2">
+                Uploading {upload.count} {upload.count === 1 ? 'file' : 'files'}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {percent}% · {formatBytes(upload.loaded)} of {formatBytes(upload.total)}
+              </Typography>
+            </Stack>
+            <LinearProgress variant="determinate" value={percent} aria-label="Upload progress" />
+          </Stack>
+        </Paper>
+      )}
 
       <Paper
         variant="outlined"
@@ -345,6 +404,7 @@ export default function FilesPage() {
         onDrop={onDrop}
         sx={{
           minHeight: 360,
+          overflow: 'hidden',
           borderStyle: dragOver ? 'dashed' : 'solid',
           bgcolor: dragOver ? 'action.hover' : 'background.paper',
         }}
@@ -359,16 +419,22 @@ export default function FilesPage() {
           </Alert>
         ) : items.length === 0 ? (
           <Box sx={{ p: 4, textAlign: 'center' }}>
+            <FolderOpenIcon color="primary" sx={{ fontSize: 48, mb: 1 }} />
             <Typography variant="h6">This folder is empty</Typography>
-            <Typography color="text.secondary">
-              Upload files or create a folder to get started.
-            </Typography>
+            <Typography color="text.secondary">Upload files or create a folder to get started.</Typography>
           </Box>
         ) : view === 'list' ? (
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell padding="checkbox" />
+                <TableCell padding="checkbox">
+                  <Checkbox
+                    checked={allSelected}
+                    indeterminate={someSelected}
+                    onChange={toggleAll}
+                    slotProps={{ input: { 'aria-label': 'Select all files' } }}
+                  />
+                </TableCell>
                 <TableCell>Name</TableCell>
                 <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Size</TableCell>
                 <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Modified</TableCell>
@@ -377,13 +443,17 @@ export default function FilesPage() {
             </TableHead>
             <TableBody>
               {folder !== '/' && !searchItems && (
-                <TableRow hover sx={{ cursor: 'pointer' }} onClick={() => navigate(parentPath(folder) === '/' ? '/' : `/files${parentPath(folder)}`)}>
+                <TableRow
+                  hover
+                  sx={{ cursor: 'pointer' }}
+                  onClick={() => navigate(parentPath(folder) === '/' ? '/' : `/files${parentPath(folder)}`)}
+                >
                   <TableCell />
                   <TableCell colSpan={4}>..</TableCell>
                 </TableRow>
               )}
               {items.map((item) => (
-                <TableRow key={item.path} hover>
+                <TableRow key={item.path} hover selected={selected.includes(item.path)}>
                   <TableCell padding="checkbox">
                     <Checkbox
                       checked={selected.includes(item.path)}
@@ -408,6 +478,7 @@ export default function FilesPage() {
                   <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{formatDate(item.modified)}</TableCell>
                   <TableCell align="right">
                     <IconButton
+                      aria-label={`Actions for ${item.name}`}
                       onClick={(event) => {
                         setMenuAnchor(event.currentTarget)
                         setMenuItem(item)
@@ -424,7 +495,7 @@ export default function FilesPage() {
           <Box
             sx={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
               gap: 1.5,
               p: 2,
             }}
@@ -433,7 +504,12 @@ export default function FilesPage() {
               <Paper
                 key={item.path}
                 variant="outlined"
-                sx={{ p: 1.5, cursor: 'pointer', position: 'relative' }}
+                sx={{
+                  p: 1.5,
+                  cursor: 'pointer',
+                  position: 'relative',
+                  borderColor: selected.includes(item.path) ? 'primary.main' : 'divider',
+                }}
                 onClick={() => openItem(item)}
               >
                 <Checkbox
@@ -477,6 +553,7 @@ export default function FilesPage() {
             setMenuAnchor(null)
           }}
         >
+          <FolderOpenIcon fontSize="small" sx={{ mr: 1 }} />
           Open
         </MenuItem>
         {user?.perm.download && (
@@ -486,6 +563,7 @@ export default function FilesPage() {
               setMenuAnchor(null)
             }}
           >
+            <DownloadIcon fontSize="small" sx={{ mr: 1 }} />
             Download
           </MenuItem>
         )}
@@ -499,6 +577,7 @@ export default function FilesPage() {
               setMenuAnchor(null)
             }}
           >
+            <DriveFileRenameOutlineIcon fontSize="small" sx={{ mr: 1 }} />
             Rename
           </MenuItem>
         )}
@@ -508,6 +587,7 @@ export default function FilesPage() {
             setMenuAnchor(null)
           }}
         >
+          <LinkIcon fontSize="small" sx={{ mr: 1 }} />
           Share
         </MenuItem>
         {user?.perm.delete && (
@@ -517,6 +597,7 @@ export default function FilesPage() {
               setMenuAnchor(null)
             }}
           >
+            <DeleteIcon fontSize="small" sx={{ mr: 1 }} />
             Delete
           </MenuItem>
         )}
@@ -591,9 +672,7 @@ export default function FilesPage() {
 
       <Snackbar open={Boolean(toast)} autoHideDuration={4000} onClose={() => setToast('')} message={toast} />
       {searchItems && (
-        <Tooltip title="Clear search">
-          <Button onClick={() => setSearchItems(null)}>Showing search results</Button>
-        </Tooltip>
+        <Button onClick={() => setSearchItems(null)}>Showing search results. Clear search</Button>
       )}
     </Stack>
   )
