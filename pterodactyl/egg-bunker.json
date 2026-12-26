@@ -14,7 +14,7 @@
         "Python 3.12": "ghcr.io/pelican-eggs/yolks:python_3.12"
     },
     "file_denylist": [],
-    "startup": "cd /home/container/.app && PYTHONPATH=/home/container/.local/packages /usr/local/bin/python -m backend --root /home/container --data /home/container/.data --host 0.0.0.0 --port {{SERVER_PORT}}",
+    "startup": "/usr/local/bin/python /home/container/.app/run.py --root /home/container --data /home/container/.data --host 0.0.0.0 --port {{SERVER_PORT}}",
     "config": {
         "files": "{}",
         "startup": "{\"done\": \"Bunker listening\"}",

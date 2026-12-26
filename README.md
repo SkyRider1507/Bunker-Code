@@ -58,6 +58,14 @@ The egg clones the repository into `/home/container/.app`, stores the database i
 4. Start the server. The console prints the login details and `Bunker listening`.
 5. Open the allocation address in a browser and sign in.
 
+The startup command must be a single program the Python yolk can execute. Do not start it with `cd` or `&&`. The egg uses:
+
+```bash
+/usr/local/bin/python /home/container/.app/run.py --root /home/container --data /home/container/.data --host 0.0.0.0 --port {{SERVER_PORT}}
+```
+
+If a server was created from an older copy of the egg, open the server's **Startup** tab and replace the startup command with the line above, then start it again. Reinstall the server if `/home/container/.app/run.py` is missing.
+
 The runtime image is the official Python yolk `ghcr.io/pterodactyl/yolks:python_3.11`. The install script uses `python:3.11-slim-bookworm` so it can clone the repository and install Python packages into the server folder.
 
 ## Configuration
